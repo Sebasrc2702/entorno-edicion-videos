@@ -1,0 +1,20 @@
+# Workspaces locales y recursos pesados / privados
+workspaces/
+referencias/
+output/
+tmp/
+
+# Archivos de video y audio
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+
+# Dependencias y entornos
+node_modules/
+.venv/
+__pycache__/
+
+# Variables de entorno y secretos
+.env
