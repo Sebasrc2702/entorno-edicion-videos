@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html
+  lang="es"
+  data-composition-variables='[
+    {"id":"cameraPosition","type":"enum","label":"Posición de cámara","default":"top","options":[{"value":"top","label":"Cámara arriba (0-960px)"},{"value":"bottom","label":"Cámara abajo (960-1920px)"},{"value":"fullscreen","label":"Cámara pantalla completa (0-1920px)"}]},
+    {"id":"bgColor","type":"color","label":"Fondo","default":"#0B0F1A"},
+    {"id":"accentColor","type":"color","label":"Acento azul","default":"#4b8cf7"},
+    {"id":"introKicker","type":"string","label":"Kicker intro","default":"VIDEO-AS-CODE"},
+    {"id":"introLine1","type":"string","label":"Título línea 1","default":"Edición de video"},
+    {"id":"introLine2","type":"string","label":"Título línea 2","default":"con"},
+    {"id":"introKeyword","type":"string","label":"Palabra clave","default":"código."},
+    {"id":"assetLabelPrefix","type":"string","label":"Prefijo tarjeta asset","default":"Skills ·"},
+    {"id":"assetLabelAccent","type":"string","label":"Acento tarjeta asset","default":"HyperFrames"}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plantilla Reel Vertical 9:16 — Video-as-Code</title>
+    <!-- Copiar gsap.min.js a assets/gsap.min.js para render 100% offline -->
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #0b0f1a;
+        font-family: "Inter", sans-serif;
+      }
+
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bgColor, #0b0f1a);
+      }
+
+      /* Paneles edge-to-edge 50/50 (cero márgenes, cero padding, border-radius: 0) */
+      .split-pane {
+        position: absolute;
+        left: 0;
+        width: 100%;
+        height: 50%;
+        border-radius: 0;
+        overflow: hidden;
+        background: var(--bgColor, #0b0f1a);
+        z-index: 10;
+      }
+
+      /* Modo cameraPosition="top": cámara 0-960px, contenido 960-1920px */
+      #root[data-camera-position="top"] #cam-stage {
+        top: 0;
+        height: 50%;
+      }
+      #root[data-camera-position="top"] #content-stage {
+        top: 50%;
+        height: 50%;
+      }
+
+      /* Modo cameraPosition="bottom": contenido 0-960px, cámara 960-1920px */
+      #root[data-camera-position="bottom"] #cam-stage {
+        top: 50%;
+        height: 50%;
+      }
+      #root[data-camera-position="bottom"] #content-stage {
+        top: 0;
+        height: 50%;
+      }
+
+      /* Modo cameraPosition="fullscreen": cámara 100% (0-1920px) */
+      #root[data-camera-position="fullscreen"] #cam-stage {
+        top: 0;
+        height: 100%;
+        z-index: 12;
+      }
+      #root[data-camera-position="fullscreen"] #content-stage {
+        top: 0;
+        height: 100%;
+        opacity: 0;
+        z-index: 8;
+      }
+      #root[data-camera-position="fullscreen"] #split-hairline {
+        opacity: 0;
+      }
+
+      #cam-video {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center center;
+        transform-origin: 50% 45%;
+      }
+
+      #screen-video {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform-origin: 50% 50%;
+      }
+
+      /* Velo oscuro semitransparente sobre pantalla.mp4 durante intro (0-2s) y tarjeta asset */
+      #screen-dim {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+            circle at 26% 32%,
+            rgba(75, 140, 247, 0.14) 0%,
+            rgba(11, 15, 26, 0.8) 68%
+          ),
+          rgba(11, 15, 26, 0.68);
+        opacity: 0.9;
+        pointer-events: none;
+        z-index: 14;
+      }
+
+      /* Subrayados finos sincronizados en #4b8cf7 dentro de la mitad de contenido */
+      .code-underline {
+        position: absolute;
+        height: 4px;
+        background: var(--accentColor, #4b8cf7);
+        border-radius: 2px;
+        transform-origin: left center;
+        opacity: 0;
+        z-index: 13;
+        pointer-events: none;
+      }
+
+      #ul-focus-1 {
+        left: 112px;
+        top: 360px;
+        width: 240px;
+      }
+
+      #ul-focus-2 {
+        left: 112px;
+        top: 436px;
+        width: 580px;
+      }
+
+      /* Línea divisoria fina exactamente en el 50% (y = 960px) */
+      #split-hairline {
+        position: absolute;
+        left: 0;
+        top: 959px;
+        width: 1080px;
+        height: 2px;
+        background: rgba(75, 140, 247, 0.55);
+        z-index: 25;
+        pointer-events: none;
+      }
+
+      /* Grano fino estático (sin parpadeo) sobre #0B0F1A */
+      #grain-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 35;
+        background: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        opacity: 0.045;
+      }
+
+      #overlays-host {
+        position: absolute;
+        inset: 0;
+        z-index: 30;
+        pointer-events: none;
+      }
+
+      #captions-host {
+        position: absolute;
+        inset: 0;
+        z-index: 45;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-camera-position="top"
+      data-start="0"
+      data-duration="10"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+    >
+      <!-- Cámara del presentador (bruto.mp4 / cam.mp4) -->
+      <div id="cam-stage" class="split-pane" data-layout-allow-overflow>
+        <video
+          id="cam-video"
+          class="clip"
+          src="assets/cam.mp4"
+          data-start="0"
+          data-duration="10"
+          data-has-audio="true"
+          data-volume="1"
+          data-track-index="0"
+          playsinline
+          preload="auto"
+        ></video>
+      </div>
+
+      <!-- Contenido visual (pantalla.mp4 / screen.mp4 + subrayados) -->
+      <div id="content-stage" class="split-pane" data-layout-allow-overflow>
+        <video
+          id="screen-video"
+          class="clip"
+          src="assets/screen.mp4"
+          data-start="0"
+          data-duration="10"
+          data-media-start="0"
+          data-track-index="1"
+          muted
+          playsinline
+          preload="auto"
+        ></video>
+        <div id="ul-focus-1" class="code-underline"></div>
+        <div id="ul-focus-2" class="code-underline"></div>
+        <div id="screen-dim"></div>
+      </div>
+
+      <div id="split-hairline"></div>
+      <div id="grain-overlay"></div>
+
+      <!-- Overlays modulares (intro 0-2s + tarjeta de asset) -->
+      <div
+        id="overlays-host"
+        data-composition-id="overlays"
+        data-composition-src="compositions/overlays.html"
+        data-start="0"
+        data-duration="10"
+        data-track-index="2"
+        data-track-kind="graphics"
+        data-width="1080"
+        data-height="1920"
+      ></div>
+
+      <!-- Subtítulos flotantes sobre la costura central (top: 50%) -->
+      <div
+        id="captions-host"
+        data-composition-id="captions"
+        data-composition-src="compositions/captions.html"
+        data-start="0"
+        data-duration="10"
+        data-track-index="3"
+        data-track-kind="captions"
+        data-width="1080"
+        data-height="1920"
+      ></div>
+
+      <!-- SFX locales suaves (sin música de fondo por defecto) -->
+      <audio
+        id="sfx-title"
+        class="clip"
+        src="assets/sfx/whoosh-short.mp3"
+        data-start="0.04"
+        data-duration="0.6"
+        data-volume="0.28"
+        data-track-index="4"
+      ></audio>
+      <audio
+        id="sfx-reveal"
+        class="clip"
+        src="assets/sfx/whoosh.mp3"
+        data-start="1.92"
+        data-duration="0.57"
+        data-volume="0.20"
+        data-track-index="4"
+      ></audio>
+      <audio
+        id="sfx-highlight"
+        class="clip"
+        src="assets/sfx/click-soft.mp3"
+        data-start="4.15"
+        data-duration="0.35"
+        data-volume="0.28"
+        data-track-index="4"
+      ></audio>
+      <audio
+        id="sfx-asset"
+        class="clip"
+        src="assets/sfx/pop.mp3"
+        data-start="7.48"
+        data-duration="0.5"
+        data-volume="0.32"
+        data-track-index="4"
+      ></audio>
+    </div>
+
+    <script>
+      (function () {
+        const rootEl = document.getElementById("root");
+        const vars =
+          window.__hyperframes && window.__hyperframes.getVariables
+            ? window.__hyperframes.getVariables()
+            : {};
+        const allowed = { top: true, bottom: true, fullscreen: true };
+        const camPos = allowed[vars.cameraPosition] ? vars.cameraPosition : "top";
+        rootEl.setAttribute("data-camera-position", camPos);
+
+        const tl = gsap.timeline({ paused: true });
+
+        // Helper para alternar layout en un segundo exacto dentro del mismo video:
+        //   switchLayout(tl, 4.0, "bottom")  o  switchLayout(tl, 6.0, "fullscreen")
+        function switchLayout(timeline, atSec, mode, dur = 0.32) {
+          if (mode === "top") {
+            timeline.to("#cam-stage", { y: 0, height: 960, duration: dur, ease: "power3.inOut" }, atSec);
+            timeline.to("#content-stage", { y: 0, top: 960, height: 960, opacity: 1, duration: dur, ease: "power3.inOut" }, atSec);
+            timeline.to("#split-hairline", { opacity: 1, duration: dur * 0.6 }, atSec);
+          } else if (mode === "bottom") {
+            timeline.to("#cam-stage", { y: 960, height: 960, duration: dur, ease: "power3.inOut" }, atSec);
+            timeline.to("#content-stage", { y: 0, top: 0, height: 960, opacity: 1, duration: dur, ease: "power3.inOut" }, atSec);
+            timeline.to("#split-hairline", { opacity: 1, duration: dur * 0.6 }, atSec);
+          } else if (mode === "fullscreen") {
+            timeline.to("#cam-stage", { y: 0, top: 0, height: 1920, duration: dur, ease: "power3.inOut" }, atSec);
+            timeline.to("#content-stage", { opacity: 0, duration: dur * 0.7, ease: "power2.out" }, atSec);
+            timeline.to("#split-hairline", { opacity: 0, duration: dur * 0.5 }, atSec);
+          }
+        }
+        window.__switchReelLayout = switchLayout;
+
+        // Punch-ins sutiles de cámara en cambios de beat
+        tl.fromTo("#cam-video", { scale: 1.04 }, { scale: 1.0, duration: 1.8, ease: "power2.out" }, 0);
+        tl.to("#cam-video", { scale: 1.05, duration: 0.45, ease: "power2.out" }, 3.4);
+        tl.to("#cam-video", { scale: 1.0, duration: 0.5, ease: "power2.out" }, 5.3);
+        tl.to("#cam-video", { scale: 1.06, duration: 0.45, ease: "power3.out" }, 7.45);
+
+        // 0-2s: pantalla.mp4 ya en movimiento suave bajo velo oscuro (nunca fondo negro plano)
+        tl.fromTo(
+          "#screen-video",
+          { scale: 1.12, x: 30, y: 60 },
+          { scale: 1.32, x: 80, y: 110, duration: 2.0, ease: "sine.inOut" },
+          0
+        );
+        tl.fromTo("#screen-dim", { opacity: 0.9 }, { opacity: 0, duration: 0.42, ease: "power2.out" }, 1.9);
+
+        // 3.4s: Zoom agresivo y legible al bloque relevante + subrayado #4b8cf7
+        tl.to("#screen-video", { scale: 1.72, x: 185, y: 125, duration: 0.65, ease: "power3.inOut" }, 3.4);
+        tl.fromTo("#ul-focus-1", { opacity: 0, scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.28, ease: "power3.out" }, 4.15);
+        tl.to("#ul-focus-1", { opacity: 0, duration: 0.2, ease: "power2.in" }, 5.2);
+
+        // 5.25s: Segundo paneo/zoom a ruta o bloque clave + subrayado #4b8cf7
+        tl.to("#screen-video", { scale: 1.85, x: 270, y: -315, duration: 0.65, ease: "power3.inOut" }, 5.25);
+        tl.fromTo("#ul-focus-2", { opacity: 0, scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.34, ease: "power3.out" }, 5.65);
+        tl.to("#ul-focus-2", { opacity: 0, duration: 0.2, ease: "power2.in" }, 7.05);
+
+        // 7.2s: Regreso y velo sutil para destacar tarjeta de asset
+        tl.to("#screen-video", { scale: 1.15, x: 0, y: 0, duration: 0.45, ease: "power2.out" }, 7.2);
+        tl.to("#screen-dim", { opacity: 0.88, duration: 0.28, ease: "power2.out" }, 7.35);
+        tl.to("#screen-dim", { opacity: 0.2, duration: 0.3, ease: "power2.inOut" }, 9.52);
+
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </body>
+</html>
